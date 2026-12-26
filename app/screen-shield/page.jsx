@@ -78,7 +78,7 @@ export default function ScreenShieldPage() {
           <div className="text-xs font-mono text-zinc-400 pt-1 flex items-center justify-center gap-3">
             <span>Berkas: <strong>BIFROST_HDMI_Shield_Setup.exe</strong></span>
             <span>•</span>
-            <span>Ukuran: <strong>93.5 MB Installer</strong></span>
+            <span>Ukuran: <strong>2.02 MB (v2.6 Rust Native)</strong></span>
             <span>•</span>
             <span>Windows 10 / 11 64-bit</span>
           </div>

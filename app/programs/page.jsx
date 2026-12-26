@@ -36,23 +36,23 @@ export default function ProgramsPage() {
     },
     {
       id: 'hdmi-shield',
-      name: 'BIFROST HDMI Shield',
-      version: 'v2.5 Standalone',
-      tagline: 'Presentation Privacy & Anti-Infinity Loop',
-      logo: null,
+      name: 'BIFROST Shield',
+      version: 'v2.6 Rust Native',
+      tagline: 'Zero-Leak Real-Time Presentation Privacy',
+      logo: '/bifrost_logo_brand.png',
       badgeColor: 'border-rose-500/40 text-rose-400 bg-rose-500/10',
       glowColor: 'from-rose-600/20 to-red-900/10',
-      description: 'Aplikasi desktop untuk mengamankan presentasi proyektor dan meniadakan bug layar berulang (Infinite Loop) di Google Meet.',
+      description: 'Aplikasi desktop 100% Rust Native (Zero Python) untuk menyensor data sensitif di output proyektor & Google Meet secara real-time tanpa mengganggu layar Anda.',
       features: [
-        { label: 'Anti-Infinity Loop', desc: 'Menghilangkan efek cermin berulang saat share screen.' },
-        { label: 'RapidOCR Engine', desc: 'Deteksi otomatis kolom kredensial sensitif pada layar.' },
-        { label: 'Window Overlap Blur', desc: 'Sensor otomatis jendela sensitif yang bertumpuk.' },
-        { label: 'Panic Blackout Hotkey', desc: 'Tombol darurat instan [Spasi] untuk memadamkan layar.' }
+        { label: 'Zero-Leak Anti-Bocor', desc: 'Tahan frame aman saat scroll/pindah tab hingga OCR selesai memindai.' },
+        { label: 'Windows OCR + Dark Boost', desc: 'Sensor otomatis email, alamat, NIK/NPWP, NIM/NIP, .env, & API key.' },
+        { label: 'Borderless 1:1 Clean Output', desc: 'Layar Anda tetap 100% bersih, output Full HD bebas title bar.' },
+        { label: 'Panic Blackout Hotkey', desc: 'Tombol darurat global [Ctrl+Shift+B] untuk memadamkan output.' }
       ],
       specs: {
         executable: 'BIFROST_HDMI_Shield_Setup.exe',
         os: 'Windows 10 / 11 (64-bit)',
-        size: '98.5 MB Installer',
+        size: '2.02 MB Installer',
         type: 'Windows Setup Installer (.exe)'
       },
       downloadUrl: '/downloads/BIFROST_HDMI_Shield_Setup.exe',

@@ -1,454 +1,688 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { 
-  Shield, Monitor, Tv, AlertTriangle, Eye, EyeOff, 
-  MessageSquare, Bookmark, Lock, RefreshCw, Power, Check, Sparkles 
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Shield,
+  ShieldAlert,
+  EyeOff,
+  Lock,
+  MessageSquare,
+  Bookmark,
+  BellOff,
+  Monitor,
+  AppWindow,
+  RefreshCw,
+  Cpu,
+  Ghost,
+  Tv,
+  Landmark,
+  Banknote,
+  KeyRound,
+  Plus,
+  X,
+  GraduationCap,
+  MapPin,
+  FileCheck2,
+  Code2,
+  BookOpen,
+  Zap,
 } from 'lucide-react';
 
+async function tauriInvoke(cmd, args = {}) {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke(cmd, args);
+}
+
+const DEFAULT_CONFIG = {
+  enabled: true,
+  output_open: true,
+  panic: false,
+  stealth_window: true,
+  mask_style: 'mosaic',
+  selected_monitor: 0,
+  guard_ocr: true,
+  guard_zero_leak: true,
+  guard_personal_address: true,
+  guard_academic_data: true,
+  guard_academic_portal: false,
+  guard_whatsapp: true,
+  guard_finance_vault: true,
+  guard_financial_amounts: true,
+  guard_bookmark: true,
+  guard_toast: true,
+  guard_anti_loop: false,
+  shielded_apps: [],
+  custom_keywords: [],
+};
+
 export default function HDMIDesktopPage() {
-  const [status, setStatus] = useState({
-    is_streaming: true,
-    is_panic: false,
-    is_projector_open: false,
-    fps: 30,
-    mask_style: 'mosaic',
-    selected_monitor: 1,
-    monitors: [
-      { index: 1, label: 'Layar 1 (Utama)' }
-    ],
-    guards: {
-      toast: true,
-      bookmark: true,
-      whatsapp: true,
-      ocr: true,
-      anti_loop: true
-    }
-  });
+  const [config, setConfig] = useState(DEFAULT_CONFIG);
+  const [monitors, setMonitors] = useState([
+    { index: 0, label: 'Layar 1 (Utama)' },
+  ]);
+  const [activeMaskCount, setActiveMaskCount] = useState(0);
+  const [ocrReady, setOcrReady] = useState(false);
+  const [ocrScanMs, setOcrScanMs] = useState(0);
+  const [fps, setFps] = useState(30);
+  const [apps, setApps] = useState([]);
+  const [activeTab, setActiveTab] = useState('sensors'); // 'sensors' | 'apps' | 'keywords'
+  const [activePreset, setActivePreset] = useState('mengajar'); // 'mengajar' | 'ujian' | 'coding'
+  const [keywordInput, setKeywordInput] = useState('');
 
-  const fetchStatus = async () => {
+  const syncStatus = useCallback(async () => {
     try {
-      const res = await fetch('http://127.0.0.1:8766/status');
-      if (res.ok) {
-        const data = await res.json();
-        setStatus(data);
+      const st = await tauriInvoke('get_shield_status');
+      if (st) {
+        setConfig(st.config);
+        setMonitors(st.monitors || []);
+        setActiveMaskCount(st.active_mask_count || 0);
+        setOcrReady(Boolean(st.ocr_ready));
+        setOcrScanMs(st.ocr_scan_ms || 0);
+        setFps(st.fps || 0);
       }
-    } catch (e) {
-      // Offline / connecting
-    }
-  };
-
-  useEffect(() => {
-    fetchStatus();
-    const interval = setInterval(fetchStatus, 1500);
-    return () => clearInterval(interval);
+    } catch {}
   }, []);
 
-  // Keyboard shortcut for Panic Blackout [Spacebar]
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
-        e.preventDefault();
-        togglePanic();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+  const refreshApps = useCallback(async () => {
+    try {
+      const list = await tauriInvoke('list_open_apps');
+      if (Array.isArray(list)) setApps(list);
+    } catch {}
   }, []);
 
-  const toggleStream = async () => {
+  useEffect(() => {
+    syncStatus();
+    refreshApps();
+    const id = setInterval(syncStatus, 1000);
+    return () => clearInterval(id);
+  }, [syncStatus, refreshApps]);
+
+  useEffect(() => {
+    if (activeTab === 'apps') refreshApps();
+  }, [activeTab, refreshApps]);
+
+  const pushConfig = async (nextConfig) => {
+    setConfig(nextConfig);
     try {
-      const res = await fetch('http://127.0.0.1:8766/toggle_stream', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        setStatus(prev => ({ ...prev, is_streaming: data.is_streaming }));
+      const st = await tauriInvoke('update_shield_config', { newConfig: nextConfig });
+      if (st) {
+        setConfig(st.config);
+        setActiveMaskCount(st.active_mask_count || 0);
       }
-    } catch (e) {}
+    } catch {}
   };
 
-  const togglePanic = async () => {
-    try {
-      const res = await fetch('http://127.0.0.1:8766/toggle_panic', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        setStatus(prev => ({ ...prev, is_panic: data.is_panic }));
-      }
-    } catch (e) {}
+  const toggleField = (key) => {
+    pushConfig({ ...config, [key]: !config[key] });
   };
 
-  const toggleProjector = async () => {
-    try {
-      const endpoint = status.is_projector_open ? '/projector/close' : '/projector/open';
-      const res = await fetch(`http://127.0.0.1:8766${endpoint}`, { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        setStatus(prev => ({ ...prev, is_projector_open: data.is_projector_open }));
-      }
-    } catch (e) {}
-  };
-
-  const updateGuard = async (guardName) => {
-    const newGuards = {
-      ...status.guards,
-      [guardName]: !status.guards[guardName]
-    };
-    setStatus(prev => ({ ...prev, guards: newGuards }));
-    
-    try {
-      await fetch('http://127.0.0.1:8766/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mask_style: status.mask_style,
-          selected_monitor: status.selected_monitor,
-          enable_toast: newGuards.toast,
-          enable_bookmark: newGuards.bookmark,
-          enable_wa: newGuards.whatsapp,
-          enable_ocr: newGuards.ocr,
-          enable_anti_loop: newGuards.anti_loop
-        })
+  const applyPreset = (preset) => {
+    setActivePreset(preset);
+    if (preset === 'mengajar') {
+      pushConfig({
+        ...config,
+        enabled: true,
+        guard_ocr: true,
+        guard_personal_address: true,
+        guard_academic_data: true,
+        guard_academic_portal: false,
+        guard_whatsapp: true,
+        guard_finance_vault: true,
+        guard_financial_amounts: true,
+        guard_bookmark: true,
+        guard_toast: true,
       });
-    } catch (e) {}
+    } else if (preset === 'ujian') {
+      pushConfig({
+        ...config,
+        enabled: true,
+        guard_ocr: true,
+        guard_personal_address: true,
+        guard_academic_data: true,
+        guard_academic_portal: true,
+        guard_whatsapp: true,
+        guard_finance_vault: true,
+        guard_financial_amounts: true,
+        guard_bookmark: true,
+        guard_toast: true,
+      });
+    } else if (preset === 'coding') {
+      pushConfig({
+        ...config,
+        enabled: true,
+        guard_ocr: true,
+        guard_personal_address: true,
+        guard_academic_data: false,
+        guard_academic_portal: false,
+        guard_whatsapp: true,
+        guard_finance_vault: true,
+        guard_financial_amounts: true,
+        guard_bookmark: true,
+        guard_toast: true,
+      });
+    }
   };
 
-  const setMaskStyle = async (style) => {
-    setStatus(prev => ({ ...prev, mask_style: style }));
-    try {
-      await fetch('http://127.0.0.1:8766/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mask_style: style,
-          selected_monitor: status.selected_monitor,
-          enable_toast: status.guards.toast,
-          enable_bookmark: status.guards.bookmark,
-          enable_wa: status.guards.whatsapp,
-          enable_ocr: status.guards.ocr,
-          enable_anti_loop: status.guards.anti_loop
-        })
-      });
-    } catch (e) {}
+  const toggleShieldedApp = (processName) => {
+    const exists = config.shielded_apps.includes(processName);
+    const nextApps = exists
+      ? config.shielded_apps.filter((p) => p !== processName)
+      : [...config.shielded_apps, processName];
+    pushConfig({ ...config, shielded_apps: nextApps });
+    setApps((prev) =>
+      prev.map((a) =>
+        a.process_name === processName ? { ...a, is_shielded: !exists } : a
+      )
+    );
   };
 
-  const setMonitor = async (idx) => {
-    const num = parseInt(idx, 10);
-    setStatus(prev => ({ ...prev, selected_monitor: num }));
-    try {
-      await fetch('http://127.0.0.1:8766/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mask_style: status.mask_style,
-          selected_monitor: num,
-          enable_toast: status.guards.toast,
-          enable_bookmark: status.guards.bookmark,
-          enable_wa: status.guards.whatsapp,
-          enable_ocr: status.guards.ocr,
-          enable_anti_loop: status.guards.anti_loop
-        })
-      });
-    } catch (e) {}
+  const addCustomKeyword = (e) => {
+    e.preventDefault();
+    const trimmed = keywordInput.trim();
+    if (trimmed.length < 2) return;
+    if (config.custom_keywords.some((k) => k.toLowerCase() === trimmed.toLowerCase())) {
+      setKeywordInput('');
+      return;
+    }
+    const next = [...config.custom_keywords, trimmed];
+    pushConfig({ ...config, custom_keywords: next });
+    setKeywordInput('');
   };
+
+  const removeCustomKeyword = (kw) => {
+    const next = config.custom_keywords.filter((k) => k !== kw);
+    pushConfig({ ...config, custom_keywords: next });
+  };
+
+  const sensors = [
+    {
+      key: 'guard_zero_leak',
+      title: 'Zero-Leak Anti-Bocor (Saat Scroll)',
+      desc: 'Tahan frame aman ~0,1d sampai OCR selesai scan halaman baru',
+      icon: Zap,
+      color: 'text-yellow-400 bg-yellow-500/10',
+    },
+    {
+      key: 'guard_personal_address',
+      title: 'Alamat Rumah & Data Pribadi',
+      desc: 'Jl./RT-RW/Kode Pos, TTL, Ibu Kandung, NIK, NPWP, No. HP',
+      icon: MapPin,
+      color: 'text-orange-400 bg-orange-500/10',
+    },
+    {
+      key: 'guard_academic_data',
+      title: 'Data Akademik (NIM, NIP, Nilai)',
+      desc: 'Sensor otomatis NIM/NIP/NIDN, IPK/nilai & kunci jawaban',
+      icon: GraduationCap,
+      color: 'text-blue-400 bg-blue-500/10',
+    },
+    {
+      key: 'guard_academic_portal',
+      title: 'Blokir Portal Akademik & Soal Ujian',
+      desc: 'Sensor penuh tab iGracias, SIAKAD, Rekap Nilai, Soal UAS/UTS',
+      icon: FileCheck2,
+      color: 'text-cyan-400 bg-cyan-500/10',
+    },
+    {
+      key: 'guard_ocr',
+      title: 'Kredensial, Email & .env Secrets',
+      desc: 'Email, password, OTP, API key, DB URI, URL token, crypto',
+      icon: Lock,
+      color: 'text-rose-400 bg-rose-500/10',
+    },
+    {
+      key: 'guard_whatsapp',
+      title: 'Obrolan Privat (WA / Telegram)',
+      desc: 'WhatsApp, Telegram, Discord, Slack otomatis disensor',
+      icon: MessageSquare,
+      color: 'text-emerald-400 bg-emerald-500/10',
+    },
+    {
+      key: 'guard_finance_vault',
+      title: 'Bank, Password Vault & Email Web',
+      desc: 'KlikBCA, Livin, BRImo, Gmail Inbox, Outlook, Bitwarden',
+      icon: Landmark,
+      color: 'text-violet-400 bg-violet-500/10',
+    },
+    {
+      key: 'guard_financial_amounts',
+      title: 'Saldo, Gaji & Nominal Privat',
+      desc: 'Sensor Rp / $ dekat kata Saldo, Gaji, Tunjangan, Honor',
+      icon: Banknote,
+      color: 'text-teal-400 bg-teal-500/10',
+    },
+    {
+      key: 'guard_bookmark',
+      title: 'Baris Bookmark Browser',
+      desc: 'Chrome, Edge, Brave, Firefox (DPI-aware)',
+      icon: Bookmark,
+      color: 'text-sky-400 bg-sky-500/10',
+    },
+    {
+      key: 'guard_toast',
+      title: 'Notifikasi Pop-up Masuk',
+      desc: 'Tutup banner chat masuk di pojok kanan bawah',
+      icon: BellOff,
+      color: 'text-amber-400 bg-amber-500/10',
+    },
+  ];
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#F8FAFC] text-slate-800 antialiased select-none overflow-hidden font-sans">
-      
-      {/* Top Floating Glass Header */}
-      <header className="h-16 border-b border-slate-200/80 bg-white/80 backdrop-blur-md px-6 flex items-center justify-between z-10 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-500 to-red-600 flex items-center justify-center text-white shadow-md shadow-rose-500/20">
-            <Shield className="w-5 h-5" />
+    <div className="flex flex-col h-screen w-screen bg-[#0B0F19] text-slate-100 antialiased select-none overflow-hidden font-sans">
+      {/* Top Bar */}
+      <header className="px-5 pt-4 pb-3 border-b border-white/[0.06] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-black border border-white/15 flex items-center justify-center shadow-lg shadow-rose-500/15 overflow-hidden shrink-0">
+            <img
+              src="/bifrost_logo_brand.png"
+              alt="BIFROST Logo"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-extrabold text-base tracking-tight text-slate-900">BIFROST</span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
-                HDMI Presentation Shield
+              <span className="font-bold text-sm tracking-tight text-white">BIFROST</span>
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/25">
+                SHIELD
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 font-medium leading-none mt-0.5">
-              Proteksi layar proyektor fisik & share screen Google Meet
+            <p className="text-[11px] text-slate-400 leading-none mt-0.5">
+              Real-Time Presentation Privacy
             </p>
           </div>
         </div>
 
-        {/* Live Badges & Quick Controls */}
-        <div className="flex items-center gap-3">
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100/80 border border-slate-200 text-xs font-medium text-slate-600">
-            <span className={`w-2 h-2 rounded-full ${status.is_panic ? 'bg-amber-500 animate-ping' : status.is_streaming ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-            <span>{status.is_panic ? 'Layar Hitam' : status.is_streaming ? `Proteksi Aktif • ${status.fps || 30} FPS` : 'Siaga'}</span>
-          </div>
-
-          <button
-            onClick={toggleProjector}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm ${
-              status.is_projector_open 
-                ? 'bg-emerald-600 text-white shadow-emerald-600/20 hover:bg-emerald-700' 
-                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Tv className="w-4 h-4 text-emerald-500" />
-            <span>{status.is_projector_open ? 'Tutup Proyektor TV' : 'Buka Proyektor TV'}</span>
-          </button>
-
-          <button
-            onClick={togglePanic}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-sm ${
-              status.is_panic
-                ? 'bg-red-600 text-white ring-2 ring-red-400 ring-offset-2 animate-pulse'
-                : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
-            }`}
-            title="Tekan Spasi untuk Layar Hitam Darurat"
-          >
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
-            <span>{status.is_panic ? 'Matikan Panic Blackout' : 'Layar Hitam [Spasi]'}</span>
-          </button>
-        </div>
+        <button
+          onClick={() => toggleField('stealth_window')}
+          title="Sembunyikan panel kontrol ini agar tidak ikut tertangkap di Clean Output"
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+            config.stealth_window
+              ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+              : 'bg-white/[0.03] text-slate-400 border-white/10 hover:bg-white/[0.06]'
+          }`}
+        >
+          <Ghost className="w-3.5 h-3.5" />
+          <span>{config.stealth_window ? 'Stealth ON' : 'Stealth OFF'}</span>
+        </button>
       </header>
 
-      {/* Main App Body */}
-      <div className="flex-1 flex overflow-hidden p-5 gap-5">
-        
-        {/* Left Side: Live Stream Monitor */}
-        <div className="flex-1 flex flex-col gap-3 min-w-0">
-          <div className="flex-1 relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/90 shadow-sm flex items-center justify-center">
-            {status.is_streaming ? (
-              <img
-                src="http://127.0.0.1:8766/stream"
-                alt="Sanitized Screen Stream"
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-                onLoad={(e) => {
-                  e.currentTarget.style.display = 'block';
-                }}
-              />
-            ) : (
-              <div className="text-center p-8 space-y-3">
-                <div className="w-14 h-14 rounded-2xl bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
-                  <Monitor className="w-7 h-7" />
-                </div>
-                <h3 className="text-sm font-semibold text-white">Layar Sedang Dijeda</h3>
-                <p className="text-xs text-slate-400 max-w-sm">
-                  Klik tombol <strong>Mulai Perlindungan</strong> di bawah untuk mengaktifkan pemindaian layar dan sensor privasi.
-                </p>
+      {/* Main Content */}
+      <main className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3">
+        {/* Hero Master Switch Card */}
+        <div
+          className={`rounded-2xl p-3.5 border transition-all ${
+            config.panic
+              ? 'bg-red-950/50 border-red-500/40'
+              : config.enabled
+              ? 'bg-gradient-to-br from-slate-900 to-slate-900/60 border-emerald-500/25'
+              : 'bg-slate-900/50 border-white/[0.07]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    config.panic
+                      ? 'bg-red-500 animate-ping'
+                      : config.enabled
+                      ? 'bg-emerald-400 animate-pulse'
+                      : 'bg-slate-500'
+                  }`}
+                />
+                <span className="text-xs font-bold tracking-wide uppercase text-white">
+                  {config.panic
+                    ? 'Panic Blackout Aktif'
+                    : config.enabled
+                    ? 'Proteksi Layar Aktif'
+                    : 'Proteksi Dijeda'}
+                </span>
               </div>
-            )}
-
-            {/* Overlaid Status Pill */}
-            <div className="absolute top-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/70 backdrop-blur-md text-white text-[11px] font-medium border border-white/10 shadow-lg">
-              <span className={`w-2 h-2 rounded-full ${status.is_panic ? 'bg-red-500' : 'bg-emerald-400 animate-pulse'}`} />
-              <span>{status.is_panic ? 'PANIC BLACKOUT AKTIF' : 'FEED BERSIH PROYEKTOR'}</span>
+              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                Layar Anda <strong className="text-emerald-400">100% jelas</strong>. Bagikan{' '}
+                <strong className="text-slate-200">BIFROST Clean Output</strong> ke Proyektor / Meet.
+              </p>
             </div>
 
-            {/* Bottom Stream Telemetry */}
-            <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between text-[11px] text-white/80 px-4 py-2 rounded-xl bg-slate-950/60 backdrop-blur-md border border-white/10">
-              <div className="flex items-center gap-4">
-                <span>FPS: <strong className="text-white">{status.fps || 30}</strong></span>
-                <span>•</span>
-                <span>Resolusi: <strong className="text-white">Full HD Proyeksi</strong></span>
-                <span>•</span>
-                <span>Anti-Loop: <strong className={status.guards?.anti_loop ? "text-emerald-400" : "text-slate-400"}>{status.guards?.anti_loop ? "Aktif" : "Mati"}</strong></span>
-              </div>
-              <span className="text-white/60">Tampilan ini yang dibagikan ke Proyektor / Meet</span>
-            </div>
-          </div>
-
-          {/* Primary Action Button Bar */}
-          <div className="flex items-center gap-3">
             <button
-              onClick={toggleStream}
-              className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm tracking-wide transition-all shadow-md flex items-center justify-center gap-2.5 ${
-                status.is_streaming
-                  ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20 active:scale-[0.99]'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 active:scale-[0.99]'
+              onClick={() => toggleField('enabled')}
+              className={`shrink-0 w-14 h-8 rounded-full p-1 transition-colors ${
+                config.enabled ? 'bg-emerald-500' : 'bg-slate-700'
               }`}
             >
-              <Power className="w-4 h-4" />
-              <span>{status.is_streaming ? 'Hentikan Perlindungan Layar' : 'Mulai Perlindungan Layar'}</span>
+              <div
+                className={`w-6 h-6 rounded-full bg-white shadow transition-transform ${
+                  config.enabled ? 'translate-x-6' : 'translate-x-0'
+                }`}
+              />
             </button>
           </div>
-        </div>
 
-        {/* Right Side: Security Guards & Settings Control Panel */}
-        <div className="w-[360px] flex flex-col gap-4 overflow-y-auto pr-1">
-          
-          {/* Smart Privacy Guards Card */}
-          <div className="rounded-2xl bg-white border border-slate-200/90 shadow-sm p-4 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                5 SENSOR PRIVASI AKTIF
-              </span>
-              <span className="text-[11px] font-semibold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md">
-                Otomatis
-              </span>
+          <div className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-white/[0.06] text-center">
+            <div className="rounded-lg bg-white/[0.03] py-1.5 px-2">
+              <div className="text-[10px] text-slate-400">Output FPS</div>
+              <div className="text-sm font-bold text-white">{fps || 0}</div>
             </div>
-
-            {/* Guard 1: WhatsApp Popup / Windows Notification */}
-            <div className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50/80 transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-                  <MessageSquare className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-800">Notifikasi Pop-up & WA</div>
-                  <div className="text-[10px] text-slate-400">Tutup banner chat di pojok kanan bawah</div>
-                </div>
-              </div>
-              <button
-                onClick={() => updateGuard('toast')}
-                className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
-                  status.guards?.toast ? 'bg-rose-600' : 'bg-slate-200'
-                }`}
-              >
-                <div className={`w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform ${
-                  status.guards?.toast ? 'translate-x-5' : 'translate-x-0'
-                }`} />
-              </button>
+            <div className="rounded-lg bg-white/[0.03] py-1.5 px-2">
+              <div className="text-[10px] text-slate-400">Area Disensor</div>
+              <div className="text-sm font-bold text-rose-400">{activeMaskCount}</div>
             </div>
-
-            {/* Guard 2: Browser Bookmark Bar */}
-            <div className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50/80 transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                  <Bookmark className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-800">Baris Bookmark Browser</div>
-                  <div className="text-[10px] text-slate-400">Sensor bookmark Chrome, Edge, Brave</div>
-                </div>
+            <div className="rounded-lg bg-white/[0.03] py-1.5 px-2">
+              <div className="text-[10px] text-slate-400">Windows OCR</div>
+              <div className="text-sm font-bold text-emerald-400">
+                {ocrReady ? `${ocrScanMs || 1} ms` : 'Init...'}
               </div>
-              <button
-                onClick={() => updateGuard('bookmark')}
-                className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
-                  status.guards?.bookmark ? 'bg-rose-600' : 'bg-slate-200'
-                }`}
-              >
-                <div className={`w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform ${
-                  status.guards?.bookmark ? 'translate-x-5' : 'translate-x-0'
-                }`} />
-              </button>
-            </div>
-
-            {/* Guard 3: AI OCR PII Credentials */}
-            <div className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50/80 transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                  <Lock className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-800">Sensor AI Kredensial</div>
-                  <div className="text-[10px] text-slate-400">Tutup Email, Sandi, Token, & Rekening</div>
-                </div>
-              </div>
-              <button
-                onClick={() => updateGuard('ocr')}
-                className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
-                  status.guards?.ocr ? 'bg-rose-600' : 'bg-slate-200'
-                }`}
-              >
-                <div className={`w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform ${
-                  status.guards?.ocr ? 'translate-x-5' : 'translate-x-0'
-                }`} />
-              </button>
-            </div>
-
-            {/* Guard 4: WhatsApp Window Full Censor */}
-            <div className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50/80 transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                  <EyeOff className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-800">Sensor Obrolan WhatsApp</div>
-                  <div className="text-[10px] text-slate-400">Sensor otomatis saat jendela WA dibuka</div>
-                </div>
-              </div>
-              <button
-                onClick={() => updateGuard('whatsapp')}
-                className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
-                  status.guards?.whatsapp ? 'bg-rose-600' : 'bg-slate-200'
-                }`}
-              >
-                <div className={`w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform ${
-                  status.guards?.whatsapp ? 'translate-x-5' : 'translate-x-0'
-                }`} />
-              </button>
-            </div>
-
-            {/* Guard 5: Anti-Infinity Mirror Loop */}
-            <div className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50/80 transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                  <RefreshCw className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-800">Anti-Infinity Loop Meet</div>
-                  <div className="text-[10px] text-slate-400">Cegah layar cermin bertumpuk di Meet/Zoom</div>
-                </div>
-              </div>
-              <button
-                onClick={() => updateGuard('anti_loop')}
-                className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
-                  status.guards?.anti_loop ? 'bg-rose-600' : 'bg-slate-200'
-                }`}
-              >
-                <div className={`w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform ${
-                  status.guards?.anti_loop ? 'translate-x-5' : 'translate-x-0'
-                }`} />
-              </button>
             </div>
           </div>
+        </div>
 
-          {/* Mask Style & Settings Card */}
-          <div className="rounded-2xl bg-white border border-slate-200/90 shadow-sm p-4 space-y-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
-              GAYA PENYAMARAN (MASK STYLE)
-            </span>
+        {/* 1-Click Presets */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { id: 'mengajar', label: 'Presentasi', icon: BookOpen },
+            { id: 'ujian', label: 'Akademik', icon: FileCheck2 },
+            { id: 'coding', label: 'Demo Coding', icon: Code2 },
+          ].map((p) => {
+            const Icon = p.icon;
+            const active = activePreset === p.id;
+            return (
+              <button
+                key={p.id}
+                onClick={() => applyPreset(p.id)}
+                className={`py-2 px-2 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 border transition-all ${
+                  active
+                    ? 'bg-blue-500/20 text-blue-200 border-blue-400/40 shadow-sm'
+                    : 'bg-white/[0.03] text-slate-400 border-white/[0.07] hover:bg-white/[0.06]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{p.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'mosaic', label: 'Mosaik Kaca' },
-                { id: 'blur', label: 'Blur Halus' },
-                { id: 'solid', label: 'Hitam Gelap' }
-              ].map(item => (
-                <button
-                  key={item.id}
-                  onClick={() => setMaskStyle(item.id)}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-semibold text-center border transition-all ${
-                    status.mask_style === item.id
-                      ? 'bg-rose-50 border-rose-400 text-rose-700 shadow-sm'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
+        {/* Clean Output + Panic Blackout Buttons */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => toggleField('output_open')}
+            className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all border ${
+              config.output_open
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25'
+                : 'bg-white/[0.05] text-slate-200 border-white/15 hover:bg-white/[0.1]'
+            }`}
+          >
+            <Tv className="w-3.5 h-3.5" />
+            <span>{config.output_open ? 'Output Terbuka' : 'Buka Clean Output'}</span>
+          </button>
+
+          <button
+            onClick={() => toggleField('panic')}
+            className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all border ${
+              config.panic
+                ? 'bg-red-600 text-white border-red-400 shadow-lg shadow-red-600/30'
+                : 'bg-rose-500/10 text-rose-300 border-rose-500/25 hover:bg-rose-500/20'
+            }`}
+            title="Shortcut Global: Ctrl+Shift+B"
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>{config.panic ? 'Matikan Blackout' : 'Blackout (Ctrl+Shift+B)'}</span>
+          </button>
+        </div>
+
+        {/* 3 Clean Navigation Tabs */}
+        <div className="grid grid-cols-3 p-1 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+          <button
+            onClick={() => setActiveTab('sensors')}
+            className={`py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-all ${
+              activeTab === 'sensors'
+                ? 'bg-slate-800 text-white shadow'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            <span>Sensor</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('apps')}
+            className={`py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-all ${
+              activeTab === 'apps'
+                ? 'bg-slate-800 text-white shadow'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <AppWindow className="w-3.5 h-3.5" />
+            <span>App ({config.shielded_apps.length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('keywords')}
+            className={`py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-all ${
+              activeTab === 'keywords'
+                ? 'bg-slate-800 text-white shadow'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>Kata ({config.custom_keywords.length})</span>
+          </button>
+        </div>
+
+        {activeTab === 'sensors' && (
+          <div className="space-y-3">
+            <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] divide-y divide-white/[0.05]">
+              {sensors.map((s) => {
+                const Icon = s.icon;
+                const on = Boolean(config[s.key]);
+                return (
+                  <div
+                    key={s.key}
+                    className="flex items-center justify-between px-3.5 py-2.5 hover:bg-white/[0.02] transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${s.color}`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-100 truncate">
+                          {s.title}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {s.desc}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => toggleField(s.key)}
+                      className={`shrink-0 w-10 h-5 rounded-full p-0.5 transition-colors ${
+                        on ? 'bg-rose-500' : 'bg-slate-700'
+                      }`}
+                    >
+                      <div
+                        className={`w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                          on ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Mask Style & Monitor Picker */}
+            <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-3.5 space-y-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  Gaya Sensor Output
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'mosaic', label: 'Mozaik' },
+                    { id: 'frosted', label: 'Frosted' },
+                    { id: 'solid', label: 'Hitam Solid' },
+                  ].map((st) => (
+                    <button
+                      key={st.id}
+                      onClick={() => pushConfig({ ...config, mask_style: st.id })}
+                      className={`py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                        config.mask_style === st.id
+                          ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                          : 'bg-white/[0.02] text-slate-400 border-white/10 hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  <Monitor className="w-3 h-3" />
+                  <span>Layar Sumber yang Dipindai</span>
+                </div>
+                <select
+                  value={config.selected_monitor}
+                  onChange={(e) =>
+                    pushConfig({
+                      ...config,
+                      selected_monitor: parseInt(e.target.value, 10) || 0,
+                    })
+                  }
+                  className="w-full rounded-lg bg-slate-900 border border-white/10 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-rose-500/50"
                 >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Monitor Selection */}
-            <div className="pt-2 border-t border-slate-100 space-y-1.5">
-              <label className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
-                <Monitor className="w-3.5 h-3.5 text-slate-400" />
-                <span>Pilih Layar yang Dipindai</span>
-              </label>
-              <select
-                value={status.selected_monitor || 1}
-                onChange={(e) => setMonitor(e.target.value)}
-                className="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer"
-              >
-                {status.monitors?.map(m => (
-                  <option key={m.index} value={m.index}>{m.label}</option>
-                ))}
-              </select>
+                  {monitors.map((m) => (
+                    <option key={m.index} value={m.index}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
+        )}
 
-        </div>
+        {activeTab === 'apps' && (
+          <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs font-bold text-white">Aplikasi Terbuka</div>
+                <div className="text-[10px] text-slate-400">
+                  Disensor di Proyektor / Meet — tetap jelas di layar Anda
+                </div>
+              </div>
+              <button
+                onClick={refreshApps}
+                className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-300"
+                title="Refresh daftar aplikasi"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-      </div>
+            <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+              {apps.length === 0 ? (
+                <div className="text-center py-6 text-xs text-slate-500">
+                  Tidak ada jendela aplikasi lain yang terdeteksi.
+                </div>
+              ) : (
+                apps.map((app) => (
+                  <button
+                    key={app.process_name}
+                    onClick={() => toggleShieldedApp(app.process_name)}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left transition-all ${
+                      app.is_shielded
+                        ? 'bg-rose-500/15 border-rose-500/40 text-white'
+                        : 'bg-white/[0.02] border-white/[0.06] text-slate-300 hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="text-xs font-semibold truncate">{app.title}</div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {app.process_name}
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                        app.is_shielded
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {app.is_shielded ? (
+                        <>
+                          <EyeOff className="w-3 h-3" /> Disensor
+                        </>
+                      ) : (
+                        'Tampil'
+                      )}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'keywords' && (
+          <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-3.5 space-y-3">
+            <div>
+              <div className="text-xs font-bold text-white">Daftar Kata Rahasia</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                Tambahkan alamat rumah, nama klien, atau kata rahasia agar selalu disensor otomatis di seluruh layar.
+              </div>
+            </div>
+
+            <form onSubmit={addCustomKeyword} className="flex gap-2">
+              <input
+                type="text"
+                value={keywordInput}
+                onChange={(e) => setKeywordInput(e.target.value)}
+                placeholder="Contoh: Buah Batu, Kunci UAS, Nama..."
+                className="flex-1 rounded-xl bg-slate-900 border border-white/10 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500/60"
+              />
+              <button
+                type="submit"
+                className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah</span>
+              </button>
+            </form>
+
+            {config.custom_keywords.length === 0 ? (
+              <div className="text-center py-6 text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">
+                Belum ada kata rahasia tambahan.
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 max-h-[200px] overflow-y-auto">
+                {config.custom_keywords.map((kw) => (
+                  <span
+                    key={kw}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-xs text-rose-200 font-medium"
+                  >
+                    <span>{kw}</span>
+                    <button
+                      onClick={() => removeCustomKeyword(kw)}
+                      className="text-rose-400 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="px-5 py-2.5 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-slate-500 shrink-0">
+        <span>BIFROST Native Engine • Zero-Leak</span>
+        <span>v2.6</span>
+      </footer>
     </div>
   );
 }
-

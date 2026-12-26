@@ -1,10 +1,10 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "BIFROST HDMI Shield",
-  "version": "1.0.0",
+  "productName": "BIFROST Shield",
+  "version": "2.6.0",
   "identifier": "com.bifrost.hdmishield",
   "build": {
-    "frontendDist": "../out",
+    "frontendDist": "../out-hdmi",
     "devUrl": "http://localhost:3000/hdmi-desktop",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "node ./scripts/prepare-tauri-hdmi-build.js"
@@ -12,11 +12,11 @@
   "app": {
     "windows": [
       {
-        "title": "BIFROST HDMI Shield - Presentation Privacy",
-        "width": 1200,
-        "height": 780,
-        "minWidth": 1050,
-        "minHeight": 650,
+        "title": "BIFROST Shield",
+        "width": 460,
+        "height": 740,
+        "minWidth": 420,
+        "minHeight": 640,
         "resizable": true,
         "fullscreen": false
       }
@@ -27,6 +27,9 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "BIFROST Security",
+    "copyright": "Copyright (c) 2026 BIFROST Security",
+    "shortDescription": "Real-Time Presentation & Screen Privacy Shield",
     "targets": ["nsis"],
     "icon": [
       "icons/32x32.png",
@@ -35,14 +38,15 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": [
-      "resources/hdmi_engine/**/*"
-    ],
+    "resources": [],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/nsis-sidebar.bmp",
+        "headerImage": "icons/nsis-header.bmp",
+        "compression": "zlib"
       }
     }
   }
 }
-

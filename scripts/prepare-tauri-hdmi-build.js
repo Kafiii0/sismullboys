@@ -2,23 +2,32 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 
-console.log('[Build] Building Next.js static export for HDMI Shield...');
+console.log('[Build] Building Next.js static export for BIFROST HDMI Shield v2.0...');
 execSync('npm run build', { stdio: 'inherit' });
 
 const outDir = path.join(__dirname, '..', 'out');
-const downloadsDir = path.join(outDir, 'downloads');
+const outHdmiDir = path.join(__dirname, '..', 'out-hdmi');
 
-if (fs.existsSync(downloadsDir)) {
-  console.log('[Build] Removing heavy zip files from out/downloads to optimize installer size...');
-  fs.rmSync(downloadsDir, { recursive: true, force: true });
+// Build a razor-thin frontend bundle containing ONLY hdmi-desktop + _next assets
+if (fs.existsSync(outHdmiDir)) {
+  fs.rmSync(outHdmiDir, { recursive: true, force: true });
 }
+fs.mkdirSync(outHdmiDir, { recursive: true });
 
-// Copy hdmi-desktop.html to index.html so Tauri window opens HDMI Shield directly
 const hdmiHtml = path.join(outDir, 'hdmi-desktop.html');
-const indexHtml = path.join(outDir, 'index.html');
-if (fs.existsSync(hdmiHtml)) {
-  console.log('[Build] Setting hdmi-desktop.html as default desktop view...');
-  fs.copyFileSync(hdmiHtml, indexHtml);
+if (!fs.existsSync(hdmiHtml)) {
+  throw new Error('Missing out/hdmi-desktop.html after Next.js build');
 }
-console.log('[Build] Frontend prepared successfully for HDMI Shield!');
+fs.copyFileSync(hdmiHtml, path.join(outHdmiDir, 'index.html'));
 
+const nextAssets = path.join(outDir, '_next');
+if (fs.existsSync(nextAssets)) {
+  fs.cpSync(nextAssets, path.join(outHdmiDir, '_next'), { recursive: true });
+}
+
+const brandLogo = path.join(outDir, 'bifrost_logo_brand.png');
+if (fs.existsSync(brandLogo)) {
+  fs.copyFileSync(brandLogo, path.join(outHdmiDir, 'bifrost_logo_brand.png'));
+}
+
+console.log('[Build] Ultra-lean frontend prepared in out-hdmi/ (zero website media bloat).');
